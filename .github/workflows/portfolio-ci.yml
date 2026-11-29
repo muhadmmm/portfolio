@@ -51,6 +51,9 @@ jobs:
                 assert.equal(await page.locator('h1').count(), 1);
                 const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
                 assert.equal(schema['@type'], 'Person');
+                assert.equal(schema.url, 'https://muhadmmm.vercel.app/');
+                assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), schema.url);
+                for (const path of ['/robots.txt','/sitemap.xml']) assert.ok((await page.request.get('http://127.0.0.1:8080'+path)).ok(),path);
                 const audit = await page.evaluate(() => ({
                   broken: [...document.querySelectorAll('a[href^="#"]')].map(a=>a.hash.slice(1)).filter(id=>!document.getElementById(id)),
                   duplicate: [...document.querySelectorAll('[id]')].map(e=>e.id).filter((id,i,a)=>a.indexOf(id)!==i),
