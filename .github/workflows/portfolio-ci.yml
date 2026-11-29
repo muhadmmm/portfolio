@@ -1,0 +1,90 @@
+name: Portfolio CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test tools
+        run: npm install --no-save --package-lock=false html-validate@9 stylelint@16 playwright@1.56.1 @lhci/cli@0.15.1
+      - name: HTML validation
+        run: |
+          echo '{"extends":["html-validate:recommended"],"rules":{"no-trailing-whitespace":"off","void-style":"off","no-inline-style":"off","no-raw-characters":"off","attribute-boolean-style":"off","prefer-native-element":"off"}}' > /tmp/portfolio-html.json
+          npx html-validate --config /tmp/portfolio-html.json index.html
+      - name: CSS parsing and JavaScript syntax
+        run: |
+          echo '{"rules":{"block-no-empty":true,"color-no-invalid-hex":true}}' > /tmp/portfolio-css.json
+          npx stylelint --config /tmp/portfolio-css.json style.css
+          node --check script.js
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start local site
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/portfolio-server.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8080/ && exit 0; sleep 1; done
+          exit 1
+      - name: Browser, SEO, local links and responsive tests
+        run: |
+          node <<'JS'
+          const { chromium } = require('playwright');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch();
+            try {
+              for (const width of [375, 768, 1440]) {
+                const page = await browser.newPage({viewport:{width,height:900}});
+                const errors = [];
+                page.on('pageerror', e => errors.push(e.message));
+                await page.goto('http://127.0.0.1:8080/', {waitUntil:'load'});
+                assert.match(await page.title(), /Muhammed Muhad/);
+                assert.ok(await page.locator('meta[name="description"]').getAttribute('content'));
+                assert.equal(await page.locator('h1').count(), 1);
+                const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+                assert.equal(schema['@type'], 'Person');
+                const audit = await page.evaluate(() => ({
+                  broken: [...document.querySelectorAll('a[href^="#"]')].map(a=>a.hash.slice(1)).filter(id=>!document.getElementById(id)),
+                  duplicate: [...document.querySelectorAll('[id]')].map(e=>e.id).filter((id,i,a)=>a.indexOf(id)!==i),
+                  images: [...document.images].every(i=>i.complete && i.naturalWidth>0 && i.hasAttribute('alt')),
+                  overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                  local: [...document.querySelectorAll('a[href],link[href],script[src],img[src]')].map(e=>e.href||e.src).filter(u=>u && u.startsWith(location.origin) && !u.includes('#'))
+                }));
+                assert.deepEqual(audit.broken, []);
+                assert.deepEqual(audit.duplicate, []);
+                assert.ok(audit.images);
+                assert.equal(audit.overflow,false,'Horizontal overflow at '+width);
+                for (const url of new Set(audit.local)) assert.ok((await page.request.get(url)).ok(),url);
+                const menu = page.locator('.menu-toggle');
+                if (await menu.isVisible()) {
+                  await menu.click();
+                  assert.equal(await menu.getAttribute('aria-expanded'),'true');
+                  await page.locator('#nav a').first().click();
+                  assert.equal(await menu.getAttribute('aria-expanded'),'false');
+                }
+                assert.deepEqual(errors, []);
+                await page.close();
+              }
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - name: Lighthouse CI
+        run: |
+          npx lhci collect --url=http://127.0.0.1:8080/ --numberOfRuns=1 --settings.chromeFlags="--no-sandbox"
+          npx lhci assert --assertions.categories:performance=warn --assertions.categories:accessibility=warn --assertions.categories:seo=warn --assertions.categories:best-practices=warn
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/
+          include-hidden-files: true
+          if-no-files-found: ignore
