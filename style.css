@@ -6,3 +6,6 @@
 .ui-icon{display:inline-block;width:1em;height:1em;vertical-align:-.12em;flex-shrink:0}.button .ui-icon{vertical-align:middle}.menu-toggle .ui-icon{margin-left:.2em}.contact-email .ui-icon{width:1em;height:1em}
 
 .section-education .timeline{margin-top:20px}.experience-heading{margin-top:56px;margin-bottom:20px}.section-education .timeline-item h3{font-size:1.25rem}.section-education .timeline-item p{line-height:1.7}
+
+/* Collapse navigation before the full-name header runs out of room. */
+@media(min-width:761px) and (max-width:1020px){.header-inner{justify-content:space-between}.header-cta{display:none}.menu-toggle{display:block;background:transparent;color:var(--text);border:1px solid var(--line);padding:8px 13px;border-radius:5px;cursor:pointer}.nav{display:none;position:absolute;top:77px;left:0;right:0;background:var(--panel);padding:20px 24px 26px;border-bottom:1px solid var(--line);flex-direction:column;align-items:flex-start;gap:18px}.nav.is-open{display:flex}.nav a{font-size:1rem}.hero-grid>*{min-width:0}.hero h1{overflow-wrap:break-word}}
